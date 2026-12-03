@@ -441,14 +441,18 @@ textarea {
   overflow-wrap: anywhere;
 }
 .error {
-  display: flex;
-  justify-content: space-between;
   background: #fff0e8;
   color: #883e26;
   padding: 8px 15px;
   white-space: pre-wrap;
   max-height: 104px;
   overflow: auto;
+}
+.error > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
 }
 .error button {
   border: 0;

@@ -45,6 +45,8 @@ const actions: Record<Action, string> = {
   pull: "拉取",
   push: "推送",
 };
+const operations = { ...actions, open: "打开仓库", refresh: "刷新", branch: "切换分支" };
+type Operation = keyof typeof operations;
 const recentKey = "opengit.recent.v1";
 const base = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
 const recentLimit = 20;
@@ -73,7 +75,20 @@ function App() {
   const recentPaths = useRef(recent);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const [error, setError] = useState("");
+  const [errors, setErrors] = useState<Partial<Record<Operation, string>>>({});
+  function reportError(operation: Operation, cause: unknown) {
+    const message = String(cause);
+    setErrors(previous => ({ ...previous, [operation]: message }));
+    record(message);
+  }
+  function clearError(operation: Operation) {
+    setErrors(previous => {
+      if (!(operation in previous)) return previous;
+      const next = { ...previous };
+      delete next[operation];
+      return next;
+    });
+  }
   const [notice, setNotice] = useState("");
   const [tab, setTab] = useState<"files" | "history" | "console">("history");
   const [events, setEvents] = useState<{ time: string; note: string }[]>([]);
@@ -94,17 +109,15 @@ function App() {
   const [limit, setLimit] = useState(120);
   const [version, setVersion] = useState(0);
   const root = repo?.root;
-  async function run(task: () => Promise<unknown>) {
+  async function run(operation: Operation, task: () => Promise<unknown>) {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
-    setError("");
-    setNotice("");
+    if (operation !== "refresh") setNotice("");
     try {
       await task();
     } catch (e) {
-      setError(String(e));
-      record(String(e));
+      reportError(operation, e);
     } finally {
       lock.current = false;
       setBusy(false);
@@ -125,16 +138,19 @@ function App() {
     return () => window.removeEventListener("storage", sync);
   }, []);
   function openRecent(path: string) {
-    void run(() => openProject(path, true));
+    void run("open", () => openProject(path, true));
   }
   async function openProject(path: string, fromHistory = false) {
     const opened = await read(path, false, fromHistory);
+    clearError("open");
     saveRecent([opened, ...recentPaths.current.filter(p => p !== opened)].slice(0, recentLimit));
   }
   async function read(path: string, quiet = false, fromHistory = false) {
     const next = await invoke<Repo>("open_repo", { path });
     if (fromHistory && next.root !== path) throw new Error("该目录已不是原来的仓库，请重新选择仓库目录。");
     if (next.root !== root) {
+      setErrors({});
+      setNotice("");
       setChoice(null);
       setPreview(null);
       setEvents([]);
@@ -143,6 +159,7 @@ function App() {
       setLimit(120);
       setTab("history");
     } else {
+      clearError("refresh");
       setChoice((previous) => {
         if (!previous || !("file" in previous)) return previous;
         const f = next.files.find((f) => f.path === previous.file.path);
@@ -160,10 +177,10 @@ function App() {
     let live = true;
     invoke<string | null>("launch_path")
       .then((path) => {
-        if (live && path && !lock.current) void run(() => openProject(path));
+        if (live && path && !lock.current) void run("open", () => openProject(path));
       })
       .catch((e) => {
-        if (live) setError(String(e));
+        if (live) reportError("open", e);
       });
     return () => {
       live = false;
@@ -183,10 +200,10 @@ function App() {
   useEffect(() => {
     if (!root || busy || lock.current || handledFocus.current === focusRequest) return;
     handledFocus.current = focusRequest;
-    void run(() => read(root, true));
+    void run("refresh", () => read(root, true));
   }, [focusRequest, busy, root]);
   function chooseRepo() {
-    void run(async () => {
+    void run("open", async () => {
       const path = await invoke<string | null>("plugin:dialog|open", {
         options: { directory: true, multiple: false, title: "打开 Git 仓库" },
       });
@@ -202,7 +219,7 @@ function App() {
       }
       if (e.key.toLowerCase() === "r" && root) {
         e.preventDefault();
-        void run(() => read(root));
+        void run("refresh", () => read(root));
       }
     }
     window.addEventListener("keydown", key);
@@ -235,7 +252,7 @@ function App() {
     if (!repo) return;
     const approved = confirmation?.repo ?? repo;
     setConfirm(null);
-    await run(async () => {
+    await run(action, async () => {
       record("开始" + actions[action] + (file ? " · " + file.path : ""));
       const expected = { reference: approved.reference, head: approved.head };
       try {
@@ -248,13 +265,14 @@ function App() {
         await read(approved.root, true).catch(reason => record("刷新失败 · " + String(reason)));
         throw e;
       }
+      clearError(action);
       record(actions[action] + "完成");
       if (action === "commit") setMessage("");
       try {
         await read(repo.root);
         setNotice(actions[action] + "完成");
       } catch (e) {
-        setError(actions[action] + "已完成，刷新失败：" + String(e));
+        reportError("refresh", actions[action] + "已完成，刷新失败：" + String(e));
       }
     });
   }
@@ -265,14 +283,15 @@ function App() {
     setBusy(true);
     try {
       await invoke("switch_local", { root, expected: { reference, head }, name, create });
+      clearError("branch");
       record((create ? "创建并切换到 " : "切换到 ") + name);
       setBranchDialog(null);
       try { await read(root); setNotice("当前分支 · " + name); }
-      catch (e) { setError("已切换分支，刷新失败：" + String(e)); }
+      catch (e) { reportError("refresh", "已切换分支，刷新失败：" + String(e)); }
     } catch (e) {
       await read(root, true).catch(reason => record("刷新失败 · " + String(reason)));
       setBranchDialog(null);
-      setError(String(e));
+      reportError("branch", e);
       throw e;
     } finally { lock.current = false; setBusy(false); }
   }
@@ -341,7 +360,7 @@ function App() {
           <span title={repo.root}>{base(repo.root)}</span><Glyph name="right" /><b>{pages[tab]}</b></div>}
         <div className="right">
           {repo && <button className="refreshButton" title="刷新仓库" aria-label="刷新仓库"
-            disabled={busy} onClick={() => void run(() => read(repo.root))}><Glyph name="refresh" /></button>}
+            disabled={busy} onClick={() => void run("refresh", () => read(repo.root))}><Glyph name="refresh" /></button>}
           <RecentProjects paths={recent} current={root} busy={busy} open={openRecent}
             forget={path => saveRecent(recentPaths.current.filter(p => p !== path))} />
           <button className="primary openButton" disabled={busy} onClick={chooseRepo}>
@@ -349,12 +368,14 @@ function App() {
           </button>
         </div>
       </header>
-      {error && (
-        <aside role="alert" className="error">
-          <span>{error}</span>
-          <button onClick={() => setError("")} aria-label="关闭错误">
-            ×
-          </button>
+      {Object.keys(errors).length > 0 && (
+        <aside className="error">
+          {(Object.keys(errors) as Operation[]).map(operation => (
+            <div key={operation} role="alert">
+              <span>{operations[operation]} · {errors[operation]}</span>
+              <button onClick={() => clearError(operation)} aria-label="关闭错误" title={"关闭" + operations[operation] + "提示"}>×</button>
+            </div>
+          ))}
         </aside>
       )}
       {!repo ? (
