@@ -1,0 +1,11 @@
+{
+  "identifier": "desktop",
+  "description": "Local desktop window",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "dialog:allow-open"
+  ]
+}
