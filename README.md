@@ -16,7 +16,15 @@ opengit 使用 Tauri 2 的系统 WebView 运行 React / TypeScript 界面，由 
 | 分支与同步 | 切换本地分支、从当前 HEAD 创建分支、fetch、仅快进 pull、push、上游领先与落后计数 |
 | 项目切换 | 最近 20 个仓库、按名称或路径搜索、分支收藏、最近使用的作者 |
 
-## 快速开始
+## 下载安装（macOS）
+
+1. 从 [GitHub Releases](https://github.com/jzb1006/opengit/releases/latest) 下载以 `_universal.dmg` 结尾的安装包，同时支持 Apple Silicon 和 Intel Mac。
+2. 打开 DMG，将 `opengit.app` 拖入 `Applications` 文件夹，再从「应用程序」启动。
+3. 确保系统 Git 可用；远程操作沿用本机 Git 的凭据助手和仓库配置。
+
+当前发布包采用 ad hoc 签名，尚未经 Apple 公证。如果 macOS 阻止打开，请先确认安装包来自上述 Release，并按需核对同页的 SHA-256 校验文件，再在「系统设置 → 隐私与安全性」中选择「仍要打开」。
+
+## 从源码运行
 
 ### 环境要求
 
@@ -83,9 +91,18 @@ npm run desktop
 | --- | --- |
 | `npm run build` | 执行 TypeScript 类型检查并构建前端 |
 | `cargo test --manifest-path "src-tauri/Cargo.toml"` | 运行使用临时本地 Git 仓库的 Rust 行为测试 |
-| `npm run package -- --bundles app` | 构建桌面应用发布包 |
+| `npm run package` | 为当前 Mac 的架构构建 `.app` 和 DMG 发布包 |
 
-默认打包配置面向 macOS，产物为 `src-tauri/target/release/bundle/macos/opengit.app`。如果设置了 `CARGO_TARGET_DIR`，则在该目录下的 `release/bundle/macos/` 中查找产物。其他平台需要相应的构建环境与打包配置。
+默认打包配置面向 macOS，应用位于 `src-tauri/target/release/bundle/macos/opengit.app`，DMG 位于 `src-tauri/target/release/bundle/dmg/`。如果设置了 `CARGO_TARGET_DIR`，请在该目录下查找对应的 `release/bundle/` 产物。其他平台需要相应的构建环境与打包配置。
+
+生成同时支持 Apple Silicon 和 Intel 的通用安装包：
+
+```sh
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+npm run package -- --target universal-apple-darwin
+```
+
+默认目标目录中的通用产物位于 `src-tauri/target/universal-apple-darwin/release/bundle/`。
 
 ### 代码入口
 

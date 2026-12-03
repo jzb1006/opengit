@@ -16,7 +16,15 @@ opengit runs a React / TypeScript interface in Tauri 2's system WebView, with Ru
 | Branches and sync | Switch local branches, create a branch from HEAD, fetch, fast-forward-only pull, push, and upstream ahead/behind counts |
 | Navigation | Recent 20 repositories, search by name or path, favorite branches, and recently selected authors |
 
-## Quick start
+## Download and install (macOS)
+
+1. Download the installer ending in `_universal.dmg` from [GitHub Releases](https://github.com/jzb1006/opengit/releases/latest). It supports both Apple Silicon and Intel Macs.
+2. Open the DMG, drag `opengit.app` into `Applications`, and launch it from there.
+3. Make sure system Git is available. Remote operations use your local Git credential helper and repository configuration.
+
+The current release is ad hoc signed and has not been notarized by Apple. If macOS blocks it, first confirm that the installer came from the Release above and, if needed, verify it against the SHA-256 checksum file on the same page. Then choose **Open Anyway** in **System Settings → Privacy & Security**.
+
+## Run from source
 
 ### Prerequisites
 
@@ -85,9 +93,18 @@ Run these commands from the project root:
 | --- | --- |
 | `npm run build` | Run TypeScript type checking and build the frontend |
 | `cargo test --manifest-path "src-tauri/Cargo.toml"` | Run Rust behavior tests against temporary local Git repositories |
-| `npm run package -- --bundles app` | Build a release desktop application bundle |
+| `npm run package` | Build a release `.app` and DMG for the current Mac's architecture |
 
-The default bundle configuration targets macOS. The application is generated at `src-tauri/target/release/bundle/macos/opengit.app`. If `CARGO_TARGET_DIR` is set, look under `release/bundle/macos/` inside that directory. Other platforms require the appropriate build environment and bundle configuration.
+The default bundle configuration targets macOS. The application is generated at `src-tauri/target/release/bundle/macos/opengit.app`, and the DMG is placed under `src-tauri/target/release/bundle/dmg/`. If `CARGO_TARGET_DIR` is set, look for the corresponding `release/bundle/` output inside that directory. Other platforms require the appropriate build environment and bundle configuration.
+
+To build a universal installer for both Apple Silicon and Intel:
+
+```sh
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+npm run package -- --target universal-apple-darwin
+```
+
+With the default target directory, universal build output is placed under `src-tauri/target/universal-apple-darwin/release/bundle/`.
 
 ### Code map
 
