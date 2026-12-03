@@ -1,0 +1,51 @@
+name: Build macOS release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTUP_TOOLCHAIN: 1.100.1
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Prepare Rust targets
+        run: rustup toolchain install 1.100.1 --profile minimal --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Check and build frontend
+        run: npm run build
+      - name: Test Git behavior
+        run: cargo test --locked --manifest-path "src-tauri/Cargo.toml"
+      - name: Build universal application and DMG
+        run: npm run package -- --ci --target universal-apple-darwin -- --locked
+      - name: Verify application and disk image
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="src-tauri/target/universal-apple-darwin/release/bundle/macos/opengit.app"
+          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/opengit"
+          codesign --verify --deep --strict "$app"
+          cd "src-tauri/target/universal-apple-darwin/release/bundle/dmg"
+          for package in *.dmg; do
+            hdiutil verify "$package"
+            shasum -a 256 "$package" > "$package.sha256"
+          done
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: opengit-macos-universal
+          path: |
+            src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.sha256
+          if-no-files-found: error
+          retention-days: 7
