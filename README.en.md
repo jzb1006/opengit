@@ -1,0 +1,142 @@
+# opengit
+
+[简体中文](README.md) | English
+
+A lightweight Git desktop client for browsing commit history, reviewing file diffs, managing local commits, and syncing with remotes.
+
+opengit runs a React / TypeScript interface in Tauri 2's system WebView, with Rust handling repository access. Repository status and the index are read primarily through gitoxide. History queries, diffs, and write operations invoke system Git on demand, using your existing Git configuration, hooks, credential helpers, and signing setup.
+
+## Features
+
+| Area | Capabilities |
+| --- | --- |
+| Commit history | Commit graph, local and remote branches, tags, commit details, and file diffs |
+| History filters | Commit message or hash, author name or email, recent time period, and file path; regular expressions and case-sensitive matching |
+| Working tree | Staged and unstaged diffs, untracked files, renames, and conflict status; stage, unstage, and commit whole files |
+| Branches and sync | Switch local branches, create a branch from HEAD, fetch, fast-forward-only pull, push, and upstream ahead/behind counts |
+| Navigation | Recent 20 repositories, search by name or path, favorite branches, and recently selected authors |
+
+## Quick start
+
+### Prerequisites
+
+- Node.js 22.12+ and npm.
+- A recent stable Rust toolchain, including Cargo.
+- System Git, accessible to the application process.
+- [Tauri 2 platform prerequisites](https://v2.tauri.app/start/prerequisites/); macOS requires Xcode Command Line Tools.
+
+From the project root, run:
+
+```sh
+npm ci
+npm run desktop
+```
+
+`npm run desktop` starts the frontend development server and opens the desktop window automatically. `npm run dev` starts Vite only; repository access and Git operations require the Tauri desktop window.
+
+## Usage
+
+The application UI is currently in Simplified Chinese. The Chinese labels below identify the corresponding controls.
+
+### Open and switch repositories
+
+Click **Open repository (打开仓库)** and select an existing local repository or a directory inside it. The application opens the commit history view by default.
+
+**Recent projects (最近项目)** in the upper-right corner shares its list of 20 recent repositories with the welcome screen. Search by project name or path, switch repositories, or remove an entry. Removing an entry does not delete the local repository.
+
+### Browse commit history
+
+- Select a local branch, remote branch, or tag in the left sidebar to view its history. Clear the branch filter to view all history.
+- Use the toolbar to select or favorite branches and filter by commit message, hash, author, recent time period, or path. The author picker includes **Me (我)** and recently selected authors.
+- Click a commit to open its details, then click a changed file to view its diff. Reference labels appear beside commit subjects; hover to see their full names. Merge commits are compared with their first parent.
+- Drag the left edge of the details panel to resize it, or focus the resize handle and use the left/right arrow keys. The application remembers the panel width.
+- History loads 120 commits per page. Click **Load earlier commits (加载更早的提交)** at the bottom of the list to continue.
+
+After a manual refresh or returning from your IDE, the application attempts to preserve the selected commit, file, and scroll position when they are still available in the current history.
+
+### Review and commit changes
+
+1. Open **Working tree (工作区)** and select a file to review its unstaged or staged diff.
+2. Click `+` beside a file to stage it, or `−` to unstage it.
+3. Enter a commit message, click the commit button, and review the confirmation before committing the staged changes.
+
+Before committing, the application checks the branch, HEAD, and staged contents. If another tool has changed them, it asks you to review the updated state. The commit button is disabled while unresolved conflicts are present. Results and errors appear in **Operation log (操作记录)**.
+
+### Manage branches and sync
+
+Click the branch button below the repository name in the upper-left corner to switch local branches or create and switch to a new branch from the current HEAD.
+
+The working tree toolbar provides **Fetch (获取)**, **Pull (拉取)**, and **Push (推送)** using the repository's existing remote and upstream configuration. Pull only allows fast-forward updates. Pull and push require confirmation. Ahead/behind counts compare against the locally stored upstream reference from the last fetch, rather than the remote server's live state.
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `⌘/Ctrl + O` | Open a repository |
+| `⌘/Ctrl + R` | Refresh repository status |
+| `↑` / `↓` | Move between commits while the commit list has focus |
+| `Esc` | Close the commit details panel |
+
+## Development and builds
+
+Run these commands from the project root:
+
+| Command | Purpose |
+| --- | --- |
+| `npm run build` | Run TypeScript type checking and build the frontend |
+| `cargo test --manifest-path "src-tauri/Cargo.toml"` | Run Rust behavior tests against temporary local Git repositories |
+| `npm run package -- --bundles app` | Build a release desktop application bundle |
+
+The default bundle configuration targets macOS. The application is generated at `src-tauri/target/release/bundle/macos/opengit.app`. If `CARGO_TARGET_DIR` is set, look under `release/bundle/macos/` inside that directory. Other platforms require the appropriate build environment and bundle configuration.
+
+### Code map
+
+| File | Responsibility |
+| --- | --- |
+| [src/main.tsx](src/main.tsx) | Repository switching, working tree, refresh, and operation log |
+| [src/LogView.tsx](src/LogView.tsx), [src/LogPickers.tsx](src/LogPickers.tsx) | Commit list, reference and author filters, pagination, and virtual rendering |
+| [src/CommitDetails.tsx](src/CommitDetails.tsx), [src/PatchView.tsx](src/PatchView.tsx) | Commit details, file diffs, and line numbers |
+| [src/logModel.ts](src/logModel.ts) | Commit graph layout, changed-file tree, and history data types |
+| [src-tauri/src/app.rs](src-tauri/src/app.rs) | Tauri IPC commands; dispatches time-consuming Git calls to blocking worker threads |
+| [src-tauri/src/status.rs](src-tauri/src/status.rs) | File status mapping through gitoxide without writing back to the Git index |
+| [src-tauri/src/git.rs](src-tauri/src/git.rs), [src-tauri/src/log.rs](src-tauri/src/log.rs) | Repository snapshots, Git subprocesses, write operations, history queries, and diffs |
+| [src-tauri/src/tests.rs](src-tauri/src/tests.rs) | Behavior tests for staging, commit validation, history traversal, and remote sync |
+
+## Performance and refresh behavior
+
+The application reads repository status when opening a repository, regaining window focus, refreshing manually, or completing an operation. While idle, it does not poll files, fetch in the background, or build a repository history index.
+
+The commit list uses pagination and virtual rendering, and working tree files are displayed in batches. File diff previews retain at most 192 KiB and render in batches, with a notice when the preview is truncated.
+
+### Reproduce the macOS benchmark
+
+Compare release builds on the same Mac, repository, and commit. The first visible commit in the selected repository must contain changed files.
+
+```sh
+python3 "scripts/benchmark-macos.py" "/path/to/opengit.app" "/path/to/repo"
+```
+
+By default, the script launches the application independently three times. It records layout and paint timings from startup to the first batch of commits, and from clicking the first changed file to displaying its diff. Five seconds after closing the details panel, it samples physical memory three times at one-second intervals, including the main process and WebKit processes attributed to that launch. It outputs each run and the medians. Instrumentation is enabled only for an explicitly requested benchmark run.
+
+While the screen is locked, DOM layout timings are still recorded. If the system does not deliver paint callbacks, the corresponding paint fields are `null`. Measure actual screen paint timings with the screen unlocked.
+
+The following is a **historical baseline for 0.4.0**, not a new measurement of the current version: macOS 26.5.2 (arm64), a branch with 9,341 reachable commits, and medians from three runs with the screen locked.
+
+| Metric | Median |
+| --- | --- |
+| Initial commit list layout | 550 ms |
+| First file diff layout | 54 ms |
+| Idle physical memory, including WebKit | 100.0 MiB |
+| Main process physical memory | 22.0 MiB |
+
+## Scope and limitations
+
+- Supports existing local working trees, commit history, and remote sync. Repositories must have a working tree; bare repositories are not supported.
+- Cloning, interactive rebase, staging individual lines, and a conflict resolution editor are not currently available. Use the command line or another Git tool for these operations.
+- Repository paths and file names must be UTF-8. If working tree changes exceed 12,000 entries, the application asks you to reduce the scope or exclude generated files.
+- Remote authentication requires a credential helper that works in a GUI environment. Git subprocesses do not open terminal password prompts. Repositories with commit signing enabled need a working signing agent.
+- The application UI is currently in Simplified Chinese.
+
+## License and attribution
+
+Licensed under [Apache-2.0](LICENSE). Parts of the repository status mapping and HEAD reading were adapted from OpenIDEA's `ide-vcs`. See [NOTICE](NOTICE) for the upstream revision and modification notes.
