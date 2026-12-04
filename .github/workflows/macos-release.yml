@@ -25,6 +25,8 @@ jobs:
         run: npm ci
       - name: Check and build frontend
         run: npm run build
+      - name: Test analytics aggregation
+        run: node --test "scripts/test-analytics-model.mjs"
       - name: Test Git behavior
         run: cargo test --locked --manifest-path "src-tauri/Cargo.toml"
       - name: Build universal application and DMG

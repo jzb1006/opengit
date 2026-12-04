@@ -1,6 +1,6 @@
 use crate::git::{self, R, Action, Preview, Side, Snapshot};
 use std::path::Path;
-use crate::log;
+use crate::{log, analytics, ai};
 async fn worker<T: Send + 'static>(f: impl FnOnce() -> R<T> + Send + 'static) -> R<T> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(git::gx)?
 }
@@ -20,6 +20,10 @@ async fn log_page(root:String,tip:String,offset:u32,filters:log::Filters) -> R<l
 async fn log_detail(root:String,id:String) -> R<log::Detail> {worker(move||log::detail(&git::active_root(&root)?,&id)).await}
 #[tauri::command]
 async fn log_patch(root:String,id:String,parent:Option<String>,path:String,old:Option<String>) -> R<Preview> {worker(move||log::patch(&git::active_root(&root)?,&id,parent.as_deref(),&path,old.as_deref())).await}
+#[tauri::command]
+async fn analytics_query(root: String, query: analytics::Query) -> R<analytics::Report> {
+    worker(move || analytics::query(&git::active_root(&root)?, &query)).await
+}
 #[tauri::command]
 async fn change(root: String, action: Action, path: String, old: Option<String>, expected: git::Position) -> R<()> {
     worker(move || {
@@ -73,6 +77,7 @@ pub fn run() {
         });
     }
     builder.plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![launch_path, open_repo, inspect_file, log_refs, log_authors, log_page, log_detail, log_patch, change, commit_reviewed, switch_local, benchmark_mark])
+        .manage(ai::AiState::default())
+        .invoke_handler(tauri::generate_handler![launch_path, open_repo, inspect_file, log_refs, log_authors, log_page, log_detail, log_patch, analytics_query, ai::ai_status, ai::ai_configure, ai::ai_forget, ai::ai_test, ai::ai_analyze, ai::ai_cancel, change, commit_reviewed, switch_local, benchmark_mark])
         .run(tauri::generate_context!()).expect("opengit startup failed");
 }

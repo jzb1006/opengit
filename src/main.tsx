@@ -6,6 +6,7 @@ import "./log.css";
 import { RecentProjects } from "./RecentProjects";
 import { BranchDialog } from "./BranchDialog";
 import { LogView } from "./LogView";
+import { AnalyticsView } from "./AnalyticsView";
 import { PatchView, type Preview } from "./PatchView";
 import { Glyph } from "./Glyph";
 
@@ -90,7 +91,8 @@ function App() {
     });
   }
   const [notice, setNotice] = useState("");
-  const [tab, setTab] = useState<"files" | "history" | "console">("history");
+  const [tab, setTab] = useState<"files" | "history" | "analytics" | "console">("history");
+  const [analyticsOpened, setAnalyticsOpened] = useState(false);
   const [events, setEvents] = useState<{ time: string; note: string }[]>([]);
   function record(note: string) {
     setEvents((items) => [{ time: new Date().toLocaleTimeString(), note }, ...items].slice(0, 100));
@@ -158,6 +160,7 @@ function App() {
       setFilter("");
       setLimit(120);
       setTab("history");
+      setAnalyticsOpened(false);
     } else {
       clearError("refresh");
       setChoice((previous) => {
@@ -337,16 +340,19 @@ function App() {
   }
   const branch = repo?.branch || "";
   const selectedTitle = choice?.file.path || "差异预览";
-  const pages = { history: "提交记录", files: "工作区", console: "操作记录" } as const;
+  const pages = { history: "提交记录", files: "工作区", analytics: "贡献统计", console: "操作记录" } as const;
   const navigation = repo && <>
     <div className="repoIdentity">
       <span className="repoTile" aria-hidden="true">{Array.from(base(repo.root))[0]?.toUpperCase()}</span>
       <div><strong title={repo.root}>{base(repo.root)}</strong><button className="branchManage" title="管理本地分支" aria-label="管理本地分支" disabled={busy} onClick={() => setBranchDialog(repo)}><Glyph name="branch" /><span>{branch}</span><Glyph name="down" /></button></div>
     </div>
     <nav className="repoNav" aria-label="仓库导航">
-      {(["files", "history", "console"] as const).map(t =>
-        <button key={t} aria-current={tab === t ? "page" : undefined} onClick={() => setTab(t)}>
-          <Glyph name={t === "files" ? "file" : t === "history" ? "log" : "console"} />
+      {(["files", "history", "analytics", "console"] as const).map(t =>
+        <button key={t} aria-current={tab === t ? "page" : undefined} onClick={() => {
+          if (t === "analytics") setAnalyticsOpened(true);
+          setTab(t);
+        }}>
+          <Glyph name={t === "files" ? "file" : t === "history" ? "log" : t === "analytics" ? "chart" : "console"} />
           {pages[t]}{t === "files" && <small>{repo.files.length}</small>}
         </button>
       )}
@@ -400,7 +406,14 @@ function App() {
             )}
           </div>
         </div>
-      ) : <div className="appBody">{tab === "history" ? (
+      ) : <div className="appBody">
+        {analyticsOpened && <div hidden={tab !== "analytics"}
+          style={{ display: tab === "analytics" ? "flex" : "none", flex: 1, minWidth: 0, minHeight: 0 }}>
+          <aside className="repoSidebar">{navigation}</aside>
+          <AnalyticsView key={repo.root} root={repo.root} head={repo.head} branch={repo.branch}
+            version={version} active={tab === "analytics"} />
+        </div>}
+        {tab === "analytics" ? null : tab === "history" ? (
         <LogView
           key={repo.root}
           root={repo.root}
