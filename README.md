@@ -15,6 +15,7 @@ opengit 使用 Tauri 2 的系统 WebView 运行 React / TypeScript 界面，由 
 | 工作区 | 已暂存与未暂存差异、未跟踪文件、重命名和冲突状态；按文件暂存、取消暂存及提交 |
 | 分支与同步 | 切换本地分支、从当前 HEAD 创建分支、fetch、仅快进 pull、push、上游领先与落后计数 |
 | 项目切换 | 最近 20 个仓库、按名称或路径搜索、分支收藏、最近使用的作者 |
+| 贡献统计 | 小时、日、周、月趋势、成员筛选与对比、邮箱归并、有效变更构成、DeepSeek 辅助投入评估 |
 
 ## 下载安装（macOS）
 
@@ -60,6 +61,31 @@ npm run desktop
 
 手动刷新或从 IDE 切回应用时，会尽量保留仍在当前历史中的选中提交、文件和浏览位置。
 
+### 查看研发贡献仪表盘
+
+在仓库导航中进入「贡献统计」。选择分支、日期范围和成员，再切换小时、每日、每周、每月粒度。日期按系统本地时区统计，结束日期包含当天，每周从周一开始；点击趋势时段或团队成员可下钻到提交和文件差异。
+
+统计读取所选范围的完整本地历史，独立于提交列表的分页。全部分支按提交 ID 去重，作者首先应用仓库 `.mailmap`，也可在「身份归并」中合并同一人的多个邮箱。额外归并规则仅保存在本机，不修改 Git 历史。
+
+- 有效变更量为有效文本文件的新增行数加删除行数；文件类型按常见路径和后缀规则识别，生成文件、依赖锁文件、第三方代码及二进制单列。原始增删量同时保留。
+- 纯重命名不会按整文件重新编写计数。合并提交计入提交次数，其差异不重复累加，因此仅存在于合并提交中的冲突解决改动不计入变更量。
+- 提交时间使用 Git 提交者时间，仅表示提交活动。浅克隆会提示历史不完整，并跳过缺少父提交的边界差异。
+- 所选范围超过 50,000 条提交或单批 Git 输出超过大小限制时会明确报错，请缩小范围；不会把截断结果当成完整统计。
+
+### 配置 DeepSeek 并查看评分与评价
+
+打开「DeepSeek 设置」，填写自己的 API Key，保存后可测试连接或清除密钥。勾选记住时使用 macOS 系统钥匙串，否则仅在当前应用进程内保存。其他平台目前仅支持会话密钥。基础 Git 统计不依赖 API Key。从“配置密钥并分析”进入时，点击“保存并开始分析”会继续原先选中的改动组；直接进入设置则只保存配置。
+
+选择改动组并点击「开始分析」后，Rust 后端才会向 DeepSeek 发送所选提交的有效代码差异与必要上下文。接口为 `https://api.deepseek.com/chat/completions`，模型标识为 `deepseek-flash`（DeepSeek V4.1 Flash）。请求使用系统 `curl`，密钥通过标准输入传递，不写入仓库、浏览器存储或命令行参数。常见密钥文件、环境文件、生成文件、锁文件及二进制不会作为分析文件发送。
+
+候选改动组按同一 Git 作者、同一本地日期生成，可将同作者的组手工合并，或拆成单提交。人工邮箱归并用于成员汇总，不把不同原始作者的差异混成一个评分组。分组与图表粒度独立，AI 评分按组最后一条提交时间归属。
+
+AI 返回工作摘要、综合评价、工作类型、四项维度评分、文件证据、置信度和评估边界。`git-effort-v2` 分别评估逻辑复杂度、影响范围、风险处理复杂度、验证成本：模型的 1–5 档对应界面的 20 / 40 / 60 / 80 / 100 分，每档有具体说明。分数越高表示该维度的复杂度或处理成本越高。综合改动难度为四维等权平均；范围或成员汇总对已分析改动组等权平均，最多显示一位小数。分数不能跨时段直接相加，未分析的时段显示空值；代码量和提交数仍正常累加。
+
+综合评价由 AI 根据所给差异生成，说明主要工作、投入集中点、复杂变化和后续验证建议。成员视图按改动组呈现其 AI 评价，支持继续查看文件证据。旧版结果已有的四维因素可直接换算百分制；缺少综合评价时会提示手动重新分析。v2 缓存与旧版隔离，界面不会自动请求模型或把旧摘要当作新评价。这些评分仍需团队样本校准，不能换算为实际工时或证明测试已通过。
+
+分析结果保存在应用缓存目录，有效期为 7 天，缓存依据仓库、具体差异、模型及评分规则生成。切换时间粒度复用结果，改动组调整后重新评估。界面显示分析覆盖率、失败及待分析数量；支持取消和重试，失败项不记零分。大改动组超过 40 条提交、150 个文件或 192 KiB 差异时会要求拆分，不发送截断差异。
+
 ### 审核并提交改动
 
 1. 进入「工作区」，选择文件查看未暂存或已暂存差异。
@@ -91,7 +117,10 @@ npm run desktop
 | --- | --- |
 | `npm run build` | 执行 TypeScript 类型检查并构建前端 |
 | `cargo test --manifest-path "src-tauri/Cargo.toml"` | 运行使用临时本地 Git 仓库的 Rust 行为测试 |
+| `node --test "scripts/test-analytics-model.mjs"` | 验证时间分桶、归并、工作量汇总及覆盖率 |
 | `npm run package` | 为当前 Mac 的架构构建 `.app` 和 DMG 发布包 |
+
+安装了 Python Playwright 及其 Chromium 浏览器的开发环境，还可在构建后运行 `python3 "scripts/test-analytics.py"` 验证仪表盘交互，运行 `python3 "scripts/test-ai-configure-flow.py"` 验证密钥配置后的分析衔接与取消边界，运行 `python3 "scripts/test-error-feedback.py"` 复查现有工作区错误恢复；这三项检查使用本地模拟数据，不请求真实 DeepSeek API。
 
 默认打包配置面向 macOS，应用位于 `src-tauri/target/release/bundle/macos/opengit.app`，DMG 位于 `src-tauri/target/release/bundle/dmg/`。如果设置了 `CARGO_TARGET_DIR`，请在该目录下查找对应的 `release/bundle/` 产物。其他平台需要相应的构建环境与打包配置。
 
@@ -112,6 +141,8 @@ npm run package -- --target universal-apple-darwin
 | [src/LogView.tsx](src/LogView.tsx)、[src/LogPickers.tsx](src/LogPickers.tsx) | 提交列表、引用与作者筛选、分页和虚拟渲染 |
 | [src/CommitDetails.tsx](src/CommitDetails.tsx)、[src/PatchView.tsx](src/PatchView.tsx) | 提交详情、文件差异及行号展示 |
 | [src/logModel.ts](src/logModel.ts) | 提交图布局、变更文件树及历史数据类型 |
+| [src/AnalyticsView.tsx](src/AnalyticsView.tsx)、[src/analyticsModel.ts](src/analyticsModel.ts) | 仪表盘、时间聚合、作者归并和改动组 |
+| [src-tauri/src/analytics.rs](src-tauri/src/analytics.rs)、[src-tauri/src/ai.rs](src-tauri/src/ai.rs) | 完整范围 Git 统计、DeepSeek 请求、密钥管理和分析缓存 |
 | [src-tauri/src/app.rs](src-tauri/src/app.rs) | Tauri IPC 命令，将耗时的 Git 调用放入阻塞工作线程 |
 | [src-tauri/src/status.rs](src-tauri/src/status.rs) | 使用 gitoxide 映射文件状态，不回写 Git index |
 | [src-tauri/src/git.rs](src-tauri/src/git.rs)、[src-tauri/src/log.rs](src-tauri/src/log.rs) | 仓库快照、Git 子进程、写操作、历史查询及差异 |

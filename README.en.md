@@ -15,6 +15,7 @@ opengit runs a React / TypeScript interface in Tauri 2's system WebView, with Ru
 | Working tree | Staged and unstaged diffs, untracked files, renames, and conflict status; stage, unstage, and commit whole files |
 | Branches and sync | Switch local branches, create a branch from HEAD, fetch, fast-forward-only pull, push, and upstream ahead/behind counts |
 | Navigation | Recent 20 repositories, search by name or path, favorite branches, and recently selected authors |
+| Contribution analytics | Hourly, daily, weekly and monthly trends, author comparisons and identity merging, effective changes, and DeepSeek effort estimates |
 
 ## Download and install (macOS)
 
@@ -62,6 +63,26 @@ Click **Open repository (打开仓库)** and select an existing local repository
 
 After a manual refresh or returning from your IDE, the application attempts to preserve the selected commit, file, and scroll position when they are still available in the current history.
 
+### Explore repository contributions
+
+Open **Contribution analytics (贡献统计)**, select a branch, inclusive date range and authors, then switch between hourly, daily, weekly and monthly aggregation. Dates use the system timezone and weeks start on Monday. Select a chart period or member to inspect the related commits and file differences.
+
+Analytics scans the complete selected local history independently of history pagination. The all-branches scope deduplicates commit IDs. Author identities honor `.mailmap`; additional email merging rules stay on this computer. File classification uses common path and extension rules. Effective changes count added plus deleted text lines, excluding generated files, dependency locks and vendored code. Raw changes and binary files remain visible separately. Pure renames do not count as rewriting a whole file. Merge commits count as commits but their diffs, including merge-only conflict resolutions, do not contribute lines. Shallow repositories report incomplete history and omit unavailable boundary diffs. Queries exceeding 50,000 commits or output limits fail explicitly instead of returning partial totals.
+
+### Configure DeepSeek analysis
+
+In **DeepSeek settings (DeepSeek 设置)**, enter your API key, save it, test the connection or clear it. Remembered keys use the macOS Keychain; session-only keys stay in the Rust process. Other platforms currently support session-only keys. Basic Git analytics works without a key. Entering through the configure-and-analyze action offers Save and start analysis to continue the originally selected groups; opening settings directly only saves the key.
+
+AI analysis starts only when you select change groups and click **Start analysis (开始分析)**. The Rust backend sends their effective diffs and necessary context to `https://api.deepseek.com/chat/completions`, using `deepseek-flash` (DeepSeek V4.1 Flash). System `curl` receives credentials and the request through stdin, avoiding credentials in command arguments, repository files or browser storage. Common credential/environment files, generated files, lockfiles and binaries are excluded from analysis inputs.
+
+Candidate groups use the same Git author and local date. You can merge groups of the same original author or split them into individual commits. Email aliases combine member totals while keeping original-author analysis groups separate. Group boundaries are independent of chart granularity; scores belong to the group's last commit time.
+
+The model returns a summary, written evaluation, work type, four dimension scores, file evidence, confidence and limitations. Rule `git-effort-v2` rates logic complexity, scope, risk-handling complexity and validation cost in five levels. The UI converts levels 1–5 to 20 / 40 / 60 / 80 / 100, with an explanation for each level. Higher scores indicate greater complexity or handling cost. Overall change difficulty averages the four dimensions equally. Member and period summaries average analyzed groups equally and display at most one decimal. Scores must not be summed across periods; unanalyzed periods remain empty. Line and commit counts remain additive.
+
+The AI evaluation describes the visible work, its main effort, complexity and suggested validation using the supplied diffs. Member views list evaluations of their change groups with file evidence. Existing factors can be converted without another request; old results missing an evaluation explicitly offer manual reanalysis. v2 caches remain separate from older results, and the app never automatically sends a model request or treats an old summary as a new evaluation. Scores need calibration against team examples and cannot establish actual hours or prove tests have passed.
+
+Local cached results are valid for seven days and depend on the repository, exact diffs, model and scoring rules. Coverage, pending work and failures remain visible; analysis supports cancellation and retry. Failed work is not counted as zero effort. Groups exceeding 40 commits, 150 files or 192 KiB of diffs must be split; truncated diffs are never submitted for scoring.
+
 ### Review and commit changes
 
 1. Open **Working tree (工作区)** and select a file to review its unstaged or staged diff.
@@ -93,7 +114,10 @@ Run these commands from the project root:
 | --- | --- |
 | `npm run build` | Run TypeScript type checking and build the frontend |
 | `cargo test --manifest-path "src-tauri/Cargo.toml"` | Run Rust behavior tests against temporary local Git repositories |
+| `node --test "scripts/test-analytics-model.mjs"` | Check calendar buckets, identity merging, effort aggregation and coverage |
 | `npm run package` | Build a release `.app` and DMG for the current Mac's architecture |
+
+With Python Playwright and its Chromium browser installed, run `python3 "scripts/test-analytics.py"` after building to verify dashboard interactions, `python3 "scripts/test-ai-configure-flow.py"` to check configuration-to-analysis continuation and cancellation boundaries, or `python3 "scripts/test-error-feedback.py"` to check workspace error recovery. All three use local fixtures without calling the real DeepSeek API.
 
 The default bundle configuration targets macOS. The application is generated at `src-tauri/target/release/bundle/macos/opengit.app`, and the DMG is placed under `src-tauri/target/release/bundle/dmg/`. If `CARGO_TARGET_DIR` is set, look for the corresponding `release/bundle/` output inside that directory. Other platforms require the appropriate build environment and bundle configuration.
 
@@ -114,6 +138,8 @@ With the default target directory, universal build output is placed under `src-t
 | [src/LogView.tsx](src/LogView.tsx), [src/LogPickers.tsx](src/LogPickers.tsx) | Commit list, reference and author filters, pagination, and virtual rendering |
 | [src/CommitDetails.tsx](src/CommitDetails.tsx), [src/PatchView.tsx](src/PatchView.tsx) | Commit details, file diffs, and line numbers |
 | [src/logModel.ts](src/logModel.ts) | Commit graph layout, changed-file tree, and history data types |
+| [src/AnalyticsView.tsx](src/AnalyticsView.tsx), [src/analyticsModel.ts](src/analyticsModel.ts) | Dashboard, calendar aggregation, author aliases and change groups |
+| [src-tauri/src/analytics.rs](src-tauri/src/analytics.rs), [src-tauri/src/ai.rs](src-tauri/src/ai.rs) | Complete-range Git statistics, DeepSeek requests, credentials and analysis cache |
 | [src-tauri/src/app.rs](src-tauri/src/app.rs) | Tauri IPC commands; dispatches time-consuming Git calls to blocking worker threads |
 | [src-tauri/src/status.rs](src-tauri/src/status.rs) | File status mapping through gitoxide without writing back to the Git index |
 | [src-tauri/src/git.rs](src-tauri/src/git.rs), [src-tauri/src/log.rs](src-tauri/src/log.rs) | Repository snapshots, Git subprocesses, write operations, history queries, and diffs |
